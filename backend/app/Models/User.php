@@ -57,7 +57,7 @@ class User extends Authenticatable
 
     public function sendPasswordResetNotification($token)
     {
-        $frontendUrl = config('app.frontend_url', env('FRONTEND_URL', 'http://localhost:5173'));
+        $frontendUrl = config('app.frontend_url');
         $url = $frontendUrl . '/reset-password?token=' . $token . '&email=' . urlencode($this->email);
 
         ResetPasswordNotification::createUrlUsing(fn () => $url);

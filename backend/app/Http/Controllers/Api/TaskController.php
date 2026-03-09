@@ -6,10 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Models\Project;
 use App\Models\Task;
 use App\Models\Notification;
+use App\Traits\AuthorizesProjectAccess;
 use Illuminate\Http\Request;
 
 class TaskController extends Controller
 {
+    use AuthorizesProjectAccess;
+
     public function index(Request $request, Project $project)
     {
         $this->authorizeProjectAccess($request->user(), $project);
@@ -71,11 +74,19 @@ class TaskController extends Controller
     {
         $this->authorizeProjectAccess($request->user(), $project);
 
+        if ($task->project_id !== $project->id) {
+            abort(404);
+        }
+
         return response()->json($task->load('assignee', 'creator'));
     }
 
     public function update(Request $request, Project $project, Task $task)
     {
+        if ($task->project_id !== $project->id) {
+            abort(404);
+        }
+
         $user    = $request->user();
         $isOwner = $project->owner_id === $user->id;
 
@@ -133,6 +144,10 @@ class TaskController extends Controller
     {
         $this->authorizeProjectOwner($request->user(), $project);
 
+        if ($task->project_id !== $project->id) {
+            abort(404);
+        }
+
         $task->delete();
 
         return response()->json(['message' => 'Tâche supprimée avec succès.']);
@@ -165,25 +180,12 @@ class TaskController extends Controller
     {
         $this->authorizeProjectOwner($request->user(), $project);
 
+        if ($task->project_id !== $project->id) {
+            abort(404);
+        }
+
         $task->update(['status' => 'done']);
 
         return response()->json($task->load('assignee', 'creator'));
-    }
-
-    private function authorizeProjectAccess($user, Project $project)
-    {
-        $isMember = $project->members()->where('user_id', $user->id)->exists();
-        $isOwner  = $project->owner_id === $user->id;
-
-        if (! $isOwner && ! $isMember) {
-            abort(403, 'Accès refusé.');
-        }
-    }
-
-    private function authorizeProjectOwner($user, Project $project)
-    {
-        if ($project->owner_id !== $user->id) {
-            abort(403, 'Seul le propriétaire peut effectuer cette action.');
-        }
     }
 }

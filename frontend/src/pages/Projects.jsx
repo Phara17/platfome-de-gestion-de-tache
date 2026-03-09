@@ -4,7 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import api from '../lib/axios';
 import {
   FolderOpen, Plus, Search, Archive, Trash2, MoreVertical,
-  Users, X, ChevronRight, FolderX, UserCheck,
+  Users, X, ChevronRight, FolderX, UserCheck, AlertCircle,
 } from 'lucide-react';
 
 const V = { purple: '#7c3aed', indigo: '#4f46e5' };
@@ -402,6 +402,32 @@ function CreateModal({ onClose, onCreated }) {
 /* ─────────────────────────────────────────
    EMPTY STATE
 ───────────────────────────────────────── */
+function ConfirmModal({ message, onConfirm, onCancel, confirmLabel = 'Confirmer' }) {
+  return (
+    <div
+      style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100, padding: '16px', backdropFilter: 'blur(4px)' }}
+      onClick={e => { if (e.target === e.currentTarget) onCancel(); }}
+    >
+      <div style={{ background: 'white', borderRadius: '18px', width: '100%', maxWidth: '380px', boxShadow: '0 24px 60px rgba(0,0,0,0.16)', padding: '24px', fontFamily: "'Work Sans',sans-serif" }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '20px' }}>
+          <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#fef2f2', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <AlertCircle size={18} color="#ef4444" />
+          </div>
+          <p style={{ fontSize: '14px', fontWeight: 600, color: '#374151', margin: 0, lineHeight: 1.5 }}>{message}</p>
+        </div>
+        <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+          <button onClick={onCancel} style={{ padding: '8px 16px', borderRadius: '10px', border: '1px solid #e5e7eb', background: 'white', fontSize: '13px', fontWeight: 700, color: '#6b7280', cursor: 'pointer', fontFamily: "'Work Sans',sans-serif" }}>
+            Annuler
+          </button>
+          <button onClick={onConfirm} style={{ padding: '8px 16px', borderRadius: '10px', border: 'none', background: '#ef4444', fontSize: '13px', fontWeight: 700, color: 'white', cursor: 'pointer', fontFamily: "'Work Sans',sans-serif" }}>
+            {confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function EmptyState({ searching, assigned, onNew }) {
   const icon = assigned ? UserCheck : (searching ? FolderX : FolderOpen);
   const title = assigned
@@ -462,6 +488,7 @@ export default function Projects() {
   const [showModal, setShowModal] = useState(false);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all'); // all | active | archived | assigned
+  const [confirm, setConfirm] = useState(null); // { message, onConfirm }
 
   useEffect(() => { fetchProjects(); }, []);
 
@@ -483,12 +510,17 @@ export default function Projects() {
     } catch (err) { console.error(err); }
   };
 
-  const handleDelete = async (id) => {
-    if (!window.confirm('Supprimer ce projet ? Cette action est irréversible.')) return;
-    try {
-      await api.delete(`/projects/${id}`);
-      setProjects(prev => prev.filter(p => p.id !== id));
-    } catch (err) { console.error(err); }
+  const handleDelete = (id) => {
+    setConfirm({
+      message: 'Supprimer ce projet ? Cette action est irréversible.',
+      onConfirm: async () => {
+        setConfirm(null);
+        try {
+          await api.delete(`/projects/${id}`);
+          setProjects(prev => prev.filter(p => p.id !== id));
+        } catch (err) { console.error(err); }
+      },
+    });
   };
 
   const filtered = projects.filter(p => {
@@ -649,6 +681,15 @@ export default function Projects() {
             setProjects(prev => [project, ...prev]);
             setShowModal(false);
           }}
+        />
+      )}
+
+      {confirm && (
+        <ConfirmModal
+          message={confirm.message}
+          confirmLabel="Supprimer"
+          onConfirm={confirm.onConfirm}
+          onCancel={() => setConfirm(null)}
         />
       )}
 

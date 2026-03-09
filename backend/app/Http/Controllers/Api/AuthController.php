@@ -93,6 +93,10 @@ class AuthController extends Controller
             }
         );
 
-        return response()->json(['message' => __($status)]);
+        if ($status === Password::PASSWORD_RESET) {
+            return response()->json(['message' => __($status)]);
+        }
+
+        return response()->json(['message' => __($status)], 422);
     }
 }

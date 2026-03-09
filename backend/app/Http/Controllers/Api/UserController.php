@@ -19,7 +19,7 @@ class UserController extends Controller
             'name'   => 'sometimes|string|max:255',
             'email'  => 'sometimes|email|unique:users,email,' . $request->user()->id,
             'bio'    => 'nullable|string|max:500',
-            'avatar' => 'nullable|string',
+            'avatar' => 'nullable|url|max:2048',
         ]);
 
         $request->user()->update($request->only('name', 'email', 'bio', 'avatar'));

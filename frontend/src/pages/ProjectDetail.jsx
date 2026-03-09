@@ -84,6 +84,39 @@ function Avatar({ name, size = 28, radius = '9px', fontSize = '11px' }) {
 }
 
 /* ══════════════════════════════════════
+   CONFIRM MODAL
+══════════════════════════════════════ */
+function ConfirmModal({ message, onConfirm, onCancel, confirmLabel = 'Confirmer', danger = true }) {
+  return (
+    <div
+      style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100, padding: '16px', backdropFilter: 'blur(4px)' }}
+      onClick={e => { if (e.target === e.currentTarget) onCancel(); }}
+    >
+      <div style={{ background: 'white', borderRadius: '18px', width: '100%', maxWidth: '380px', boxShadow: '0 24px 60px rgba(0,0,0,0.16)', animation: 'fadeDown 0.2s ease', padding: '24px', fontFamily: "'Work Sans',sans-serif" }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '20px' }}>
+          <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: danger ? '#fef2f2' : '#f0fdf4', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <AlertCircle size={18} color={danger ? '#ef4444' : '#10b981'} />
+          </div>
+          <p style={{ fontSize: '14px', fontWeight: 600, color: '#374151', margin: 0, lineHeight: 1.5 }}>{message}</p>
+        </div>
+        <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+          <button onClick={onCancel}
+            style={{ padding: '8px 16px', borderRadius: '10px', border: '1px solid #e5e7eb', background: 'white', fontSize: '13px', fontWeight: 700, color: '#6b7280', cursor: 'pointer', fontFamily: "'Work Sans',sans-serif" }}
+          >
+            Annuler
+          </button>
+          <button onClick={onConfirm}
+            style={{ padding: '8px 16px', borderRadius: '10px', border: 'none', background: danger ? '#ef4444' : '#10b981', fontSize: '13px', fontWeight: 700, color: 'white', cursor: 'pointer', fontFamily: "'Work Sans',sans-serif" }}
+          >
+            {confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ══════════════════════════════════════
    TASK CARD
 ══════════════════════════════════════ */
 function TaskCard({ task, column, onDelete, onMove, onEdit, onView, isOwner, currentUserId }) {
@@ -576,7 +609,8 @@ function TaskModal({ projectId, project, editingTask, defaultStatus = 'todo', on
 function MembersModal({ project, isOwner, onClose, onUpdated }) {
   const [email, setEmail]     = useState('');
   const [loading, setLoading] = useState(false);
-  const [msg, setMsg]         = useState(null); // { type, text }
+  const [msg, setMsg]         = useState(null);    // { type, text }
+  const [confirm, setConfirm] = useState(null);    // { userId }
 
   const allMembers = [
     { ...project.owner, role: 'owner' },
@@ -599,8 +633,13 @@ function MembersModal({ project, isOwner, onClose, onUpdated }) {
     }
   };
 
-  const handleRemove = async (userId) => {
-    if (!window.confirm('Retirer ce membre du projet ?')) return;
+  const handleRemove = (userId) => {
+    setConfirm({ userId });
+  };
+
+  const confirmRemove = async () => {
+    const userId = confirm.userId;
+    setConfirm(null);
     try {
       await api.delete(`/projects/${project.id}/members/${userId}`);
       onUpdated();
@@ -758,6 +797,14 @@ function MembersModal({ project, isOwner, onClose, onUpdated }) {
           )}
         </div>
       </div>
+      {confirm && (
+        <ConfirmModal
+          message="Retirer ce membre du projet ?"
+          confirmLabel="Retirer"
+          onConfirm={confirmRemove}
+          onCancel={() => setConfirm(null)}
+        />
+      )}
     </div>
   );
 }
@@ -1143,8 +1190,8 @@ function StatsPanel({ tasks, project, open, onToggle }) {
 
   const memberStats = allMembers.map(m => {
     const assigned = tasks.filter(t => {
-      // eslint-disable-next-line eqeqeq
-      return (t.assignee?.id ?? t.assigned_to) == m.id;
+      // Normalisation : comparaison stricte en Number
+      return (t.assignee?.id ?? t.assigned_to) === m.id;
     });
     return {
       ...m,
@@ -1522,8 +1569,8 @@ function KanbanFilters({ filterPriority, filterMember, onPriority, onMember, mem
 
       {/* Member chips */}
       {members.map(m => {
-        // eslint-disable-next-line eqeqeq
-        const active = filterMember == m.id;
+        // Normalisation : comparaison stricte en Number
+        const active = Number(filterMember) === m.id;
         return (
           <button key={m.id} onClick={() => onMember(active ? '' : m.id)} style={active ? chipActive : chipInactive}>
             <span style={{
@@ -1578,6 +1625,7 @@ export default function ProjectDetail() {
   const [archiving,    setArchiving]     = useState(false);
   const [statsOpen,    setStatsOpen]     = useState(true);
   const [activeTask,   setActiveTask]    = useState(null);
+  const [confirm,      setConfirm]       = useState(null); // { message, onConfirm, confirmLabel?, danger? }
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }));
 
@@ -1593,12 +1641,19 @@ export default function ProjectDetail() {
     setProject(res.data);
   };
 
-  const handleDeleteTask = async (taskId) => {
-    if (!window.confirm('Supprimer cette tâche ?')) return;
-    try {
-      await api.delete(`/projects/${id}/tasks/${taskId}`);
-      setTasks(prev => prev.filter(t => t.id !== taskId));
-    } catch (err) { console.error(err); }
+  const handleDeleteTask = (taskId) => {
+    setConfirm({
+      message: 'Supprimer cette tâche ? Cette action est irréversible.',
+      confirmLabel: 'Supprimer',
+      danger: true,
+      onConfirm: async () => {
+        setConfirm(null);
+        try {
+          await api.delete(`/projects/${id}/tasks/${taskId}`);
+          setTasks(prev => prev.filter(t => t.id !== taskId));
+        } catch (err) { console.error(err); }
+      },
+    });
   };
 
   const handleMoveTask = async (task, newStatus) => {
@@ -1612,18 +1667,25 @@ export default function ProjectDetail() {
   const openNew  = (status = 'todo') => { setEditingTask(null); setDefaultStatus(status); setShowTaskModal(true); };
   const isOwner  = project?.owner_id === user?.id;
 
-  const archiveProject = async () => {
+  const archiveProject = () => {
     const isArchived = project.status === 'archived';
     const msg = isArchived
       ? 'Réactiver ce projet ? Les tâches redeviendront modifiables.'
       : 'Terminer ce projet ? Il passera en mode lecture seule.';
-    if (!window.confirm(msg)) return;
-    setArchiving(true);
-    try {
-      const res = await api.put(`/projects/${id}`, { status: isArchived ? 'active' : 'archived' });
-      setProject(res.data);
-    } catch (err) { console.error(err); }
-    finally { setArchiving(false); }
+    setConfirm({
+      message: msg,
+      confirmLabel: isArchived ? 'Réactiver' : 'Terminer',
+      danger: !isArchived,
+      onConfirm: async () => {
+        setConfirm(null);
+        setArchiving(true);
+        try {
+          const res = await api.put(`/projects/${id}`, { status: isArchived ? 'active' : 'archived' });
+          setProject(res.data);
+        } catch (err) { console.error(err); }
+        finally { setArchiving(false); }
+      },
+    });
   };
 
   const handleDragStart = ({ active }) => {
@@ -1690,8 +1752,8 @@ export default function ProjectDetail() {
     if (filterPriority && t.priority !== filterPriority) return false;
     if (filterMember) {
       const assigneeId = t.assignee?.id ?? t.assigned_to;
-      // eslint-disable-next-line eqeqeq
-      if (assigneeId != filterMember) return false;
+      // Normalisation : comparaison stricte en Number
+      if (Number(assigneeId) !== Number(filterMember)) return false;
     }
     return true;
   });
@@ -2076,6 +2138,16 @@ export default function ProjectDetail() {
           currentUserId={user?.id}
           onClose={() => setSelectedTask(null)}
           onEdit={(task) => { openEdit(task); setSelectedTask(null); }}
+        />
+      )}
+
+      {confirm && (
+        <ConfirmModal
+          message={confirm.message}
+          confirmLabel={confirm.confirmLabel}
+          danger={confirm.danger !== false}
+          onConfirm={confirm.onConfirm}
+          onCancel={() => setConfirm(null)}
         />
       )}
 

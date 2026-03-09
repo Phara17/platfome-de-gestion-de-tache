@@ -6,28 +6,31 @@ use App\Http\Controllers\Controller;
 use App\Models\Project;
 use App\Models\Task;
 use App\Models\TaskComment;
+use App\Traits\AuthorizesProjectAccess;
 use Illuminate\Http\Request;
 
 class TaskCommentController extends Controller
 {
-    private function authorizeAccess($user, Project $project)
-    {
-        $isMember = $project->members()->where('user_id', $user->id)->exists();
-        $isOwner  = $project->owner_id === $user->id;
-        if (! $isOwner && ! $isMember) {
-            abort(403, 'Accès refusé.');
-        }
-    }
+    use AuthorizesProjectAccess;
 
     public function index(Request $request, Project $project, Task $task)
     {
-        $this->authorizeAccess($request->user(), $project);
+        $this->authorizeProjectAccess($request->user(), $project);
+
+        if ($task->project_id !== $project->id) {
+            abort(404);
+        }
+
         return response()->json($task->comments()->with('author')->latest()->get());
     }
 
     public function store(Request $request, Project $project, Task $task)
     {
-        $this->authorizeAccess($request->user(), $project);
+        $this->authorizeProjectAccess($request->user(), $project);
+
+        if ($task->project_id !== $project->id) {
+            abort(404);
+        }
 
         $request->validate([
             'content' => 'required|string|max:2000',
@@ -43,7 +46,11 @@ class TaskCommentController extends Controller
 
     public function destroy(Request $request, Project $project, Task $task, TaskComment $comment)
     {
-        $this->authorizeAccess($request->user(), $project);
+        $this->authorizeProjectAccess($request->user(), $project);
+
+        if ($task->project_id !== $project->id || $comment->task_id !== $task->id) {
+            abort(404);
+        }
 
         // Seul l'auteur du commentaire ou le propriétaire du projet peut supprimer
         if ($comment->user_id !== $request->user()->id && $project->owner_id !== $request->user()->id) {

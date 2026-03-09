@@ -5,10 +5,13 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Project;
 use App\Models\Notification;
+use App\Traits\AuthorizesProjectAccess;
 use Illuminate\Http\Request;
 
 class ProjectController extends Controller
 {
+    use AuthorizesProjectAccess;
+
     public function index(Request $request)
     {
         $user = $request->user();
@@ -69,22 +72,5 @@ class ProjectController extends Controller
         $project->delete();
 
         return response()->json(['message' => 'Projet supprimé avec succès.']);
-    }
-
-    private function authorizeProjectAccess($user, Project $project)
-    {
-        $isMember = $project->members()->where('user_id', $user->id)->exists();
-        $isOwner  = $project->owner_id === $user->id;
-
-        if (! $isOwner && ! $isMember) {
-            abort(403, 'Accès refusé.');
-        }
-    }
-
-    private function authorizeProjectOwner($user, Project $project)
-    {
-        if ($project->owner_id !== $user->id) {
-            abort(403, 'Seul le propriétaire peut effectuer cette action.');
-        }
     }
 }

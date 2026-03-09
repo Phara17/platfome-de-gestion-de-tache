@@ -10,8 +10,8 @@ use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\SubtaskController;
 use App\Http\Controllers\Api\TaskCommentController;
 
-// Auth routes (publiques)
-Route::prefix('auth')->group(function () {
+// Auth routes (publiques) — limité à 10 tentatives par minute par IP
+Route::prefix('auth')->middleware('throttle:10,1')->group(function () {
     Route::post('/register', [AuthController::class, 'register']);
     Route::post('/login', [AuthController::class, 'login']);
     Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
